@@ -1,23 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-paper: #fbfbfa;
+  --color-ink: #1d1d1f;
+  --color-mute: #6e6e73;
+  --color-faint: #a1a1a6;
+  --color-line: rgb(29 29 31 / 0.1);
+  --color-signal: #c2410c;
+  --color-calm: #15803d;
+  --color-heat: #3878ff;
+  --color-card: #ffffff;
+}
+
+html[data-theme="dark"] {
+  --color-paper: #0d0f18;
+  --color-card: #151829;
+  --color-ink: #f2f2f0;
+  --color-mute: #9a9ca8;
+  --color-faint: #6b6d7a;
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-signal: #fb923c;
+  --color-calm: #4ade80;
+  color-scheme: dark;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--color-paper);
+}
+
 body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01";
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+h1,
+h2 {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
 }
 
+/* The ring around the thumbnail draws itself, then erases itself forward. */
+@keyframes trace {
+  0% { stroke-dashoffset: 100; }
+  50% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
 
-@font-face {
-  font-family: 'Sharp Grotesk Book 25 Regular';
-  src: url('./fonts/fonttt.woff2') format('woff2'),
-       url('./fonts/fontt.woff') format('woff'),
-       url('./fonts/fontruetype.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
+/* Result bars fill from zero when the window opens. */
+@keyframes grow {
+  from { width: 0; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(16px); }
+}
+
+/* While the report is open the page behind does not scroll, and printing
+   outputs the report sheet alone, in light colours. */
+html.report-open { overflow: hidden; }
+
+@media print {
+  html.report-open {
+    --color-paper: #ffffff;
+    --color-card: #ffffff;
+    --color-ink: #1d1d1f;
+    --color-mute: #6e6e73;
+    --color-faint: #a1a1a6;
+    --color-line: rgb(29 29 31 / 0.14);
+    --color-signal: #c2410c;
+    --color-calm: #15803d;
+    overflow: visible;
+  }
+  html.report-open #root,
+  .no-print { display: none !important; }
+  .report { position: static !important; overflow: visible !important; }
+  .report-sheet { margin: 0 !important; border: 0 !important; padding: 0 !important; max-width: none !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { animation: none !important; transition: none !important; }
 }

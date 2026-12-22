@@ -1,108 +1,142 @@
-"""End-to-end smoke tests on a tiny synthetic dataset laid out like RFMiD."""
+"""End-to-end smoke test on a tiny synthetic dataset laid out like RFMiD:
+preprocess -> train -> evaluate -> serve."""
 
 import io
+import json
 
 import numpy as np
 import pandas as pd
 import pytest
-import tensorflow as tf
+from fastapi.testclient import TestClient
+from PIL import Image
 
-from retina_screen import data, train
+from retina_screen import evaluate, labels, preprocess, train
 from retina_screen.api import create_app
-from retina_screen.model import build_model
+from retina_screen.data import SPLITS
+from retina_screen.inference import Predictor
+from retina_screen.model import CHECKPOINT_NAME, METRICS_NAME
 
-SIZE = 32
+SIZE = 64
+IMAGES = 24
 
 
-def png_bytes(rng, height=48, width=64) -> bytes:
-    pixels = rng.integers(0, 256, (height, width, 3), dtype=np.uint8)
-    return tf.io.encode_png(pixels).numpy()
+def fundus(rng, width=120, height=80) -> Image.Image:
+    """A bright disc on a black, wider-than-tall background."""
+    pixels = np.zeros((height, width, 3), dtype=np.uint8)
+    yy, xx = np.mgrid[:height, :width]
+    disc = (yy - height / 2) ** 2 + (xx - width / 2) ** 2 < (height / 2 - 4) ** 2
+    pixels[disc] = rng.integers(60, 255, (int(disc.sum()), 3))
+    return Image.fromarray(pixels)
+
+
+def png(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 @pytest.fixture(scope="module")
-def rfmid_root(tmp_path_factory):
+def workspace(tmp_path_factory):
     root = tmp_path_factory.mktemp("rfmid")
     rng = np.random.default_rng(0)
-    for csv_rel, images_rel in data.SPLITS.values():
-        images_dir = root / images_rel
-        images_dir.mkdir(parents=True)
-        ids = range(1, 9)
+    for csv_rel, images_rel in SPLITS.values():
+        (root / images_rel).mkdir(parents=True)
+        ids = np.arange(1, IMAGES + 1)
         for image_id in ids:
-            (images_dir / f"{image_id}.png").write_bytes(png_bytes(rng))
-        pd.DataFrame(
-            {"ID": ids, "Disease_Risk": [1, 0] * 4, "DR": 0}
-        ).to_csv(root / csv_rel, index=False)
-    return root
+            fundus(rng).save(root / images_rel / f"{image_id}.png")
+        dr = (ids % 2 == 0).astype(int)
+        rare = (ids == 1).astype(int)
+        table = pd.DataFrame(
+            {"ID": ids, "Disease_Risk": np.maximum(dr, rare), "DR": dr, "MH": dr, "CB": rare}
+        )
+        table.to_csv(root / csv_rel, index=False)
 
-
-def test_load_labels(rfmid_root):
-    labels = data.load_labels("train", rfmid_root)
-    assert list(labels.columns) == ["path", "label"]
-    assert labels["label"].tolist() == [1, 0] * 4
-    assert labels["path"][0].endswith("Training/1.png")
-
-
-def test_load_labels_missing_dataset(tmp_path):
-    with pytest.raises(FileNotFoundError, match="RFMID_ROOT"):
-        data.load_labels("train", tmp_path)
-
-
-def test_decode_image_is_rgb_in_unit_range():
-    red = np.zeros((10, 20, 3), dtype=np.uint8)
-    red[..., 0] = 255
-    image = data.decode_image(tf.io.encode_png(red).numpy(), SIZE).numpy()
-    assert image.shape == (SIZE, SIZE, 3)
-    np.testing.assert_allclose(image[0, 0], [1.0, 0.0, 0.0])
-
-
-def test_class_weights_favour_minority():
-    weights = train.class_weights(pd.Series([1, 1, 1, 0]))
-    assert weights[0] > weights[1]
-
-
-def test_train_then_serve(rfmid_root, tmp_path):
-    output = tmp_path / "model.keras"
+    cache, model_dir = root / "cache", root / "models"
+    preprocess.main(
+        ["--data-root", str(root), "--cache-root", str(cache), "--size", "96", "--workers", "2"]
+    )
     train.main(
         [
-            "--epochs", "1",
-            "--batch-size", "4",
-            "--image-size", str(SIZE),
-            "--data-root", str(rfmid_root),
-            "--output", str(output),
+            "--arch", "convnext_atto", "--no-pretrained", "--epochs", "1", "--batch-size", "8",
+            "--image-size", str(SIZE), "--workers", "0",
+            "--data-root", str(root), "--cache-root", str(cache), "--model-dir", str(model_dir),
         ]
     )
-    assert output.exists()
+    return root, cache, model_dir
 
-    import keras
 
-    client = create_app(keras.saving.load_model(output)).test_client()
-    upload = {"file": (io.BytesIO(png_bytes(np.random.default_rng(1))), "eye.png")}
-    response = client.post("/predict", data=upload)
-    assert response.status_code == 200
-    body = response.get_json()
-    assert body["prediction"] in {"NORMAL", "ANOMALY"}
-    assert 0.5 <= body["probability"] <= 1.0
-    assert 0.0 <= body["risk"] <= 1.0
+def test_crop_fundus_removes_border_and_squares():
+    cropped = preprocess.crop_fundus(fundus(np.random.default_rng(1)))
+    assert cropped.width == cropped.height
+    assert 70 <= cropped.width <= 76  # the disc is 72px wide in a 120x80 frame
+
+
+def test_rare_diseases_are_merged_into_other():
+    raw = pd.DataFrame(
+        {"ID": range(12), "Disease_Risk": 1, "DR": [1] * 12, "CB": [1] + [0] * 11}
+    )
+    outputs = labels.select_outputs(raw)
+    assert outputs == ["Disease_Risk", "DR", "OTHER"]
+    targets = labels.build_targets(raw, outputs)
+    assert targets[:, 2].tolist() == [1.0] + [0.0] * 11
+
+
+def test_training_writes_checkpoint_and_metrics(workspace):
+    _, _, model_dir = workspace
+    metrics = json.loads((model_dir / METRICS_NAME).read_text())
+    assert (model_dir / CHECKPOINT_NAME).exists()
+    assert metrics["test"]["images"] == IMAGES
+    assert 0.0 <= metrics["test"]["risk_auroc"] <= 1.0
+    assert [d["code"] for d in metrics["test"]["diseases"]] == ["DR", "MH", "OTHER"]
+    roc = metrics["test"]["roc"]
+    assert len(roc["fpr"]) == len(roc["tpr"]) == len(roc["thresholds"])
+    assert roc["thresholds"] == sorted(roc["thresholds"], reverse=True)
+    for mistake in metrics["test"]["mistakes"]:
+        assert mistake["kind"] in {"Missed", "False alarm", "Wrong finding"}
+        assert mistake["image"].startswith("data:image/jpeg;base64,")
+
+
+def test_evaluate_cli_reproduces_training_metrics(workspace):
+    root, cache, model_dir = workspace
+    before = json.loads((model_dir / METRICS_NAME).read_text())["test"]["risk_auroc"]
+    evaluate.main(
+        ["--data-root", str(root), "--cache-root", str(cache), "--model-dir", str(model_dir)]
+    )
+    after = json.loads((model_dir / METRICS_NAME).read_text())["test"]["risk_auroc"]
+    assert after == pytest.approx(before, abs=1e-4)
 
 
 @pytest.fixture(scope="module")
-def client():
-    return create_app(build_model("simple-cnn", SIZE)).test_client()
+def client(workspace):
+    _, _, model_dir = workspace
+    predictor = Predictor(model_dir / CHECKPOINT_NAME)
+    metrics = json.loads((model_dir / METRICS_NAME).read_text())
+    return TestClient(create_app(predictor, metrics))
 
 
-def test_predict_rejects_missing_file(client):
-    assert client.post("/predict").status_code == 400
+def test_predict(client):
+    upload = {"file": ("eye.png", png(fundus(np.random.default_rng(2))), "image/png")}
+    response = client.post("/api/predict", files=upload)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["prediction"] in {"NORMAL", "ANOMALY"}
+    assert 0.0 <= body["risk"] <= 1.0
+    assert [f["code"] for f in body["findings"]] != []
+    assert all(f["flagged"] == (f["score"] >= f["threshold"]) for f in body["findings"])
+    assert body["findings"] == sorted(body["findings"], key=lambda f: -f["score"])
+    assert body["image"].startswith("data:image/jpeg;base64,")
+    assert "Disease_Risk" in body["heatmaps"]
+    assert all(v.startswith("data:image/png;base64,") for v in body["heatmaps"].values())
 
 
-def test_predict_rejects_bad_extension(client):
-    upload = {"file": (io.BytesIO(b"hello"), "notes.txt")}
-    assert client.post("/predict", data=upload).status_code == 400
+def test_predict_rejects_non_image(client):
+    upload = {"file": ("eye.png", b"not an image", "image/png")}
+    assert client.post("/api/predict", files=upload).status_code == 400
 
 
-def test_predict_rejects_corrupt_image(client):
-    upload = {"file": (io.BytesIO(b"not an image"), "eye.png")}
-    assert client.post("/predict", data=upload).status_code == 400
+def test_predict_requires_file(client):
+    assert client.post("/api/predict").status_code == 422
 
 
-def test_health(client):
-    assert client.get("/health").get_json()["status"] == "ok"
+def test_model_card(client):
+    assert client.get("/api/model").json()["arch"] == "convnext_atto"
