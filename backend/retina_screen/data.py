@@ -1,9 +1,13 @@
-"""RFMiD loading: label files, image decoding and tf.data pipelines."""
+"""RFMiD label files, datasets and transforms."""
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
-import tensorflow as tf
+import torch
+from PIL import Image
+from torch.utils.data import Dataset
+from torchvision.transforms import v2
 
 from . import config
 
@@ -23,58 +27,52 @@ SPLITS = {
     ),
 }
 
-TARGET = "Disease_Risk"
+MEAN = (0.485, 0.456, 0.406)
+STD = (0.229, 0.224, 0.225)
 
 
-def load_labels(split: str, root: Path | None = None) -> pd.DataFrame:
-    """Return a frame with one row per image: `path` and binary `label`."""
-    root = Path(root or config.DATA_ROOT)
-    csv_rel, images_rel = SPLITS[split]
-    csv_path = root / csv_rel
+def read_split(split: str, root: Path | None = None) -> pd.DataFrame:
+    """Raw label table of a split: `ID`, `Disease_Risk` and one column per disease."""
+    csv_path = Path(root or config.DATA_ROOT) / SPLITS[split][0]
     if not csv_path.exists():
         raise FileNotFoundError(
             f"{csv_path} not found. Download RFMiD (see README) or set RFMID_ROOT."
         )
-    labels = pd.read_csv(csv_path)
-    images_dir = root / images_rel
-    return pd.DataFrame(
-        {
-            "path": [str(images_dir / f"{image_id}.png") for image_id in labels["ID"]],
-            "label": labels[TARGET].astype(int),
-        }
+    return pd.read_csv(csv_path)
+
+
+def _to_tensor() -> list:
+    return [v2.ToImage(), v2.ToDtype(torch.float32, scale=True), v2.Normalize(MEAN, STD)]
+
+
+def train_transform(size: int) -> v2.Compose:
+    return v2.Compose(
+        [
+            v2.RandomResizedCrop(size, scale=(0.7, 1.0), ratio=(0.9, 1.1), antialias=True),
+            v2.RandomHorizontalFlip(),
+            v2.RandomVerticalFlip(),
+            v2.RandomRotation(20),
+            v2.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.1, hue=0.02),
+            *_to_tensor(),
+        ]
     )
 
 
-def decode_image(image_bytes, size: int = config.IMAGE_SIZE) -> tf.Tensor:
-    """Decode PNG/JPEG bytes to a float32 RGB tensor in [0, 1], shape (size, size, 3).
-
-    Used for both training and serving so the two can never drift apart.
-    """
-    image = tf.io.decode_image(image_bytes, channels=3, expand_animations=False)
-    image = tf.image.resize(image, (size, size))
-    return image / 255.0
+def eval_transform(size: int) -> v2.Compose:
+    return v2.Compose([v2.Resize((size, size), antialias=True), *_to_tensor()])
 
 
-def make_dataset(
-    labels: pd.DataFrame,
-    *,
-    size: int = config.IMAGE_SIZE,
-    batch_size: int = config.BATCH_SIZE,
-    training: bool = False,
-    grayscale: bool = False,
-) -> tf.data.Dataset:
-    """Build a batched dataset of (image, label). Shuffles only when training."""
+class FundusDataset(Dataset):
+    """Cached fundus images with their multi-label targets."""
 
-    def load(path, label):
-        image = decode_image(tf.io.read_file(path), size)
-        if grayscale:
-            image = tf.image.rgb_to_grayscale(image)
-        return image, label
+    def __init__(self, image_dir: Path, ids, targets: np.ndarray, transform) -> None:
+        self.paths = [Path(image_dir) / f"{image_id}.jpg" for image_id in ids]
+        self.targets = torch.as_tensor(targets, dtype=torch.float32)
+        self.transform = transform
 
-    dataset = tf.data.Dataset.from_tensor_slices(
-        (labels["path"].to_numpy(), labels["label"].to_numpy(dtype="float32"))
-    )
-    if training:
-        dataset = dataset.shuffle(len(labels), seed=config.SEED)
-    dataset = dataset.map(load, num_parallel_calls=tf.data.AUTOTUNE)
-    return dataset.batch(batch_size).prefetch(tf.data.AUTOTUNE)
+    def __len__(self) -> int:
+        return len(self.paths)
+
+    def __getitem__(self, index: int):
+        with Image.open(self.paths[index]) as image:
+            return self.transform(image.convert("RGB")), self.targets[index]
