@@ -1,71 +1,26 @@
-# ==========
-# Environments
-# ==========
-**/venv/
-**/myenv/
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
 
+# Data and trained models
+/data/
+backend/models/
+*.h5
+*.keras
 
-eyes_be/eyes-dataset
+# Node
+node_modules/
+frontend/build/
+npm-debug.log*
 
-# ===================
-# Local configuration
-# ===================
+# Local
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# ==========
-# Logs
-# ==========
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# ========
-# Dependencies
-# ========
-/node_modules
-/.pnp
-.pnp.js
-
-# =========
-# Build files
-# =========
-/dist
-/build
-
-# ==================
-# Misc
-# ==================
+.env.*
+*.log
 .DS_Store
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.vscode
-eyes_fe/node_modules
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# testing
-/coverage
-
-# misc
-.DS_Store
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-
-eyes_be/model.h5
-
-node_modules
-venv
+.idea/
+.vscode/
