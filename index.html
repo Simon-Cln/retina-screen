@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Retinal screening on fundus photographs: risk estimate, probable findings and a heatmap of where the model looked." />
+    <link rel="icon" type="image/svg+xml" href="/retina-screen/favicon.svg?v=4" />
+    <title>Retina Screen</title>
+    <script>
+      // Same rule as src/theme.ts, applied before first paint to avoid a flash.
+      (function () {
+        var saved = localStorage.getItem("retina-screen-theme");
+        var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
+    </script>
+    <script type="module" crossorigin src="/retina-screen/assets/index-yVucJk_z.js"></script>
+    <link rel="stylesheet" crossorigin href="/retina-screen/assets/index-UXQGRmij.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
