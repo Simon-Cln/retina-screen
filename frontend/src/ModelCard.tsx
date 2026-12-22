@@ -41,7 +41,7 @@ export default function ModelCard() {
     <>
       {card.mock && (
         <p role="status" className="border-b border-line bg-signal/10 px-6 py-3 text-sm text-signal sm:px-8">
-          <span className="font-medium">Demo metrics: the analysis server is not running.</span> The figures below
+          <span className="font-medium">Demo metrics: the model is not available.</span> The figures below
           are placeholders, not measurements of the model.
         </p>
       )}

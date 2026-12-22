@@ -80,7 +80,7 @@ export default function Report({ result, title, onClose }: { result: Prediction;
 
         {demo && (
           <p className="mt-5 bg-signal/10 px-4 py-3 text-sm text-signal">
-            <span className="font-medium">Demo report: the analysis server is not running.</span> Every figure on
+            <span className="font-medium">Demo report: the model is not available.</span> Every figure on
             this page is a placeholder, not an analysis of this image.
           </p>
         )}

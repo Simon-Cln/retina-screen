@@ -25,8 +25,10 @@ that drove the answer.
   miss. The test split is only used for the final report in
   `backend/models/metrics.json`, which also holds the ROC curve and the model's
   most confident mistakes shown in the UI.
-- **Explanation**: Grad-CAM on the last feature map, for the risk output and the top
-  three findings.
+- **Explanation**: a heatmap for the risk output and the top three findings.
+- **Where it runs**: by default in the visitor's browser. The model is exported to
+  ONNX and run with ONNX Runtime Web, so the site is fully static and the photograph
+  never leaves the device. The same model can also be served by a FastAPI server.
 
 ## Results
 
@@ -57,6 +59,7 @@ backend/
     train.py        training CLI
     evaluate.py     metrics, calibration, thresholds, evaluation CLI
     inference.py    single-image prediction with heatmaps
+    export.py       ONNX export for in-browser inference
     api.py          FastAPI app
   tests/
 frontend/           Vite + React + Tailwind
@@ -83,6 +86,7 @@ pip install -e ".[dev]"
 python -m retina_screen.preprocess     # once: cropped 512px copy in data/rfmid_512
 python -m retina_screen.train          # writes models/model.pt and models/metrics.json
 python -m retina_screen.evaluate       # optional: re-score a saved model (--refit re-tunes thresholds)
+python -m retina_screen.export         # writes frontend/public/model/ for the browser (needs the "export" extra)
 
 uvicorn retina_screen.api:app --port 8000
 pytest                                 # no dataset needed
@@ -105,16 +109,28 @@ API: `POST /api/predict` (multipart `file`), `GET /api/model`, `GET /api/health`
 ```bash
 cd frontend
 npm install
-npm run dev        # http://localhost:5173, proxies /api to the backend
+npm run dev        # http://localhost:5173
 ```
 
-Set `VITE_API_URL` at build time when the API lives on another origin. When the API
-cannot be reached, the UI falls back to placeholder results and says so in a banner.
+The site runs the model in the browser. It needs `frontend/public/model/model.onnx`,
+which is not in the repository: run the export above, or download `model.onnx` from
+the `model-v1` release into that folder. Without it, the site shows placeholder
+results and says so in a banner.
+
+Browser and server give the same scores to within 0.001: both crop the retina, resize
+with Lanczos to 512px, then bilinearly to the model's input size, as the training
+data was prepared. The browser heatmap is not Grad-CAM, which needs gradients: it
+applies the classifier to every cell of the last feature map.
+
+To use the FastAPI server instead, build with `VITE_INFERENCE=api` (and `VITE_API_URL`
+when the API lives on another origin). `VITE_BASE` sets the path the site is served
+from, for example `/retina-screen/` on GitHub Pages.
 
 ### 4. Docker
 
-One image runs the whole app: the API also serves the built frontend. The trained
-model is downloaded from the repository's `model-v1` release during the build.
+An alternative to the static site: one image runs the whole app, with the analysis
+on the server. The API also serves the built frontend, and the trained model is
+downloaded from the repository's `model-v1` release during the build.
 
 ```bash
 docker build -t retina-screen .
@@ -122,6 +138,14 @@ docker run -p 7860:7860 retina-screen      # http://localhost:7860
 ```
 
 The image runs on CPU and needs about 1 GB of memory.
+
+### 5. Deployment
+
+The public site is static and hosted on GitHub Pages:
+
+```bash
+scripts/deploy-pages.sh      # builds the site and publishes it to the gh-pages branch
+```
 
 ## Reference
 

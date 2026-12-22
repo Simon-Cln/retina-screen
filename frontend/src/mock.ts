@@ -92,10 +92,12 @@ function mockRoc() {
   return { fpr, tpr: fpr.map((x) => Math.pow(x, 0.06)), thresholds: steps.map((t) => 1 - t) };
 }
 
+const SAMPLES = `${import.meta.env.BASE_URL}samples/`;
+
 const MOCK_MISTAKES = [
-  { kind: "Missed", risk: 0.41, said: "No abnormality", truth: "Optic disc cupping", image: "/samples/odc.jpg" },
-  { kind: "False alarm", risk: 0.71, said: "Abnormal, most likely tessellation", truth: "Normal", image: "/samples/normal.jpg" },
-  { kind: "Wrong finding", risk: 0.93, said: "Diabetic retinopathy", truth: "Age-related macular degeneration", image: "/samples/armd.jpg" },
+  { kind: "Missed", risk: 0.41, said: "No abnormality", truth: "Optic disc cupping", image: SAMPLES + "odc.jpg" },
+  { kind: "False alarm", risk: 0.71, said: "Abnormal, most likely tessellation", truth: "Normal", image: SAMPLES + "normal.jpg" },
+  { kind: "Wrong finding", risk: 0.93, said: "Diabetic retinopathy", truth: "Age-related macular degeneration", image: SAMPLES + "armd.jpg" },
 ];
 
 /** Placeholder metrics for the model section when the server is unreachable. */

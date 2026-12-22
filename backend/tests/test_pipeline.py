@@ -106,6 +106,29 @@ def test_evaluate_cli_reproduces_training_metrics(workspace):
     assert after == pytest.approx(before, abs=1e-4)
 
 
+def test_browser_export_matches_the_model(workspace, tmp_path):
+    ort = pytest.importorskip("onnxruntime")
+    import torch
+
+    from retina_screen import export
+    from retina_screen.model import load_checkpoint
+
+    _, _, model_dir = workspace
+    export.main(["--model-dir", str(model_dir), "--output", str(tmp_path)])
+    meta = json.loads((tmp_path / "meta.json").read_text())
+    assert [o["code"] for o in meta["outputs"]] == ["Disease_Risk", "DR", "MH", "OTHER"]
+    assert (tmp_path / "metrics.json").exists()
+
+    model, _ = load_checkpoint(model_dir / CHECKPOINT_NAME, torch.device("cpu"))
+    image = torch.randn(1, 3, SIZE, SIZE)
+    with torch.no_grad():
+        expected = ((model(image) + model(image.flip(-1))) / 2).numpy()
+    session = ort.InferenceSession(str(tmp_path / "model.onnx"), providers=["CPUExecutionProvider"])
+    logits, maps = session.run(["logits", "maps"], {"image": image.numpy()})
+    np.testing.assert_allclose(logits, expected, atol=5e-2)
+    assert maps.shape[:2] == (1, 4)
+
+
 @pytest.fixture(scope="module")
 def client(workspace):
     _, _, model_dir = workspace

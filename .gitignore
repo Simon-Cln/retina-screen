@@ -10,6 +10,7 @@ venv/
 /data/
 backend/models/
 *.pt
+*.onnx
 
 # Node
 node_modules/

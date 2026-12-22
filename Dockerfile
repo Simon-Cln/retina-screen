@@ -7,7 +7,8 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN npm run build
+# In this image the analysis runs on the server, not in the visitor's browser.
+RUN VITE_INFERENCE=api npm run build
 
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
