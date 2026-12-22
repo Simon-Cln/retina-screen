@@ -9,6 +9,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+from . import config
 from .data import eval_transform
 from .evaluate import risk_probability, sigmoid
 from .labels import DISEASE_NAMES
@@ -46,7 +47,9 @@ class Predictor:
         self.transform = eval_transform(self.size)
 
     def predict(self, image: Image.Image) -> dict:
-        fundus = crop_fundus(image).resize((self.size, self.size), Image.LANCZOS)
+        # Same path as the cached dataset: Lanczos to the cache size, then the
+        # evaluation transform (bilinear) down to the model's input size.
+        fundus = crop_fundus(image).resize((config.CACHE_SIZE, config.CACHE_SIZE), Image.LANCZOS)
         batch = self.transform(fundus).unsqueeze(0).to(self.device)
 
         # Keep the last feature map in the graph: Grad-CAM needs its gradients.
@@ -74,7 +77,7 @@ class Predictor:
         heatmaps = {}
         for index in [0] + [f["index"] for f in findings[:HEATMAPS_FOR_TOP]]:
             (gradient,) = torch.autograd.grad(logits[index], features, retain_graph=True)
-            heatmaps[outputs[index]] = _heatmap(features.detach(), gradient, self.size)
+            heatmaps[outputs[index]] = _heatmap(features.detach(), gradient, config.CACHE_SIZE)
         for finding in findings:
             del finding["index"]
 

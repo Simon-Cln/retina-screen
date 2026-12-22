@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { predict, ServerDownError, type Prediction } from "./api";
+import { predict, RUNS_IN_BROWSER, ServerDownError, warmUp, type Prediction } from "./api";
 import Backdrop from "./Backdrop";
 import { mockPrediction } from "./mock";
 import Report from "./Report";
@@ -23,7 +23,7 @@ type Selection = { blob: Blob; name: string; url: string; sample?: string };
 
 type Status =
   | { kind: "idle" }
-  | { kind: "loading" }
+  | { kind: "loading"; download?: number | null }
   | { kind: "done"; result: Prediction }
   | { kind: "error"; message: string };
 
@@ -52,12 +52,13 @@ export default function Analyzer() {
       return;
     }
     setSelection({ blob, name, sample, url: URL.createObjectURL(blob) });
+    warmUp();
     setStatus({ kind: "idle" });
     analyzeButton.current?.focus();
   };
 
   const loadSample = async (sample: (typeof SAMPLES)[number]) => {
-    const response = await fetch(`/samples/${sample.file}`);
+    const response = await fetch(`${import.meta.env.BASE_URL}samples/${sample.file}`);
     load(await response.blob(), sample.file, sample.label);
   };
 
@@ -75,13 +76,13 @@ export default function Analyzer() {
     const started = performance.now();
     let result: Prediction;
     try {
-      result = await predict(selection.blob, selection.name);
+      result = await predict(selection.blob, selection.name, (download) => setStatus({ kind: "loading", download }));
     } catch (error) {
       if (!(error instanceof ServerDownError)) {
         setStatus({ kind: "error", message: (error as Error).message });
         return;
       }
-      // No server: show a clearly labelled placeholder instead of a dead end.
+      // No model to run: show a clearly labelled placeholder instead of a dead end.
       result = mockPrediction(selection.url, selection.sample);
     }
     const remaining = MIN_ANALYSIS_MS - (performance.now() - started);
@@ -214,7 +215,13 @@ export default function Analyzer() {
               disabled={loading}
               className="shrink-0 cursor-pointer rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper hover:bg-ink/85 disabled:cursor-default disabled:bg-ink/60"
             >
-              {loading ? "Analyzing…" : "Analyze"}
+              {status.kind !== "loading"
+                ? "Analyze"
+                : status.download === null
+                  ? "Loading model…"
+                  : status.download !== undefined && status.download < 1
+                    ? `Loading model ${Math.round(status.download * 100)}%`
+                    : "Analyzing…"}
             </button>
           </div>
           <input
@@ -243,12 +250,18 @@ export default function Analyzer() {
                     active ? "border-ink bg-card" : "border-ink/10 bg-card/75 hover:bg-card"
                   }`}
                 >
-                  <img src={`/samples/${sample.file}`} alt="" className="h-5 w-5 rounded-full bg-black object-cover" />
+                  <img src={`${import.meta.env.BASE_URL}samples/${sample.file}`} alt="" className="h-5 w-5 rounded-full bg-black object-cover" />
                   {sample.label}
                 </button>
               );
             })}
           </div>
+
+          {RUNS_IN_BROWSER && (
+            <p className="mt-4 text-center text-xs text-ink/60">
+              Runs in your browser: the photograph never leaves your device.
+            </p>
+          )}
 
           {status.kind === "error" && (
             <p role="alert" className="mx-auto mt-4 w-fit rounded-full bg-card px-4 py-1.5 text-sm text-signal">
@@ -264,8 +277,8 @@ export default function Analyzer() {
           >
             {status.result.mock && (
               <p role="status" className="border-b border-line bg-signal/10 px-5 py-3 text-sm text-signal sm:px-6">
-                <span className="font-medium">Demo result: the analysis server is not running.</span> The values
-                below are placeholders, not an analysis of this image.
+                <span className="font-medium">Demo result: the model is not available.</span> The values below
+                are placeholders, not an analysis of this image.
               </p>
             )}
             <div className="flex items-center justify-between gap-4 border-b border-line py-2.5 pl-5 pr-3 sm:pl-6">

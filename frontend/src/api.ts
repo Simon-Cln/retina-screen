@@ -48,19 +48,39 @@ export type ModelCard = {
   mock?: true;
 };
 
-/** The server is down, or up without a trained model. */
+/** No analysis is possible: the server is down, or the model files are missing. */
 export class ServerDownError extends Error {}
 
+// "browser" (default): the model runs in the visitor's browser and the site is
+// fully static. "api": requests go to the FastAPI server (used by the Docker image).
+const USE_API = import.meta.env.VITE_INFERENCE === "api";
+export const RUNS_IN_BROWSER = !USE_API;
 const BASE = import.meta.env.VITE_API_URL ?? "";
 
 async function unwrap<T>(response: Response): Promise<T> {
-  if (response.ok) return response.json();
   if (response.status >= 502 && response.status <= 504) throw new ServerDownError("The analysis server is not running.");
+  // A static host answers an unknown path with its HTML page.
+  if (response.headers.get("content-type")?.includes("text/html")) throw new ServerDownError("Not found.");
+  if (response.ok) return response.json();
   const body = await response.json().catch(() => null);
   throw new Error(body?.detail ?? `The server answered ${response.status}`);
 }
 
-export async function predict(file: Blob, name: string): Promise<Prediction> {
+/** `onProgress` reports the one-off model download when the model runs in the browser. */
+export async function predict(
+  file: Blob,
+  name: string,
+  onProgress?: (fraction: number | null) => void,
+): Promise<Prediction> {
+  if (!USE_API) {
+    const { predictInBrowser, ModelUnavailable } = await import("./inference/browser");
+    try {
+      return await predictInBrowser(file, onProgress);
+    } catch (error) {
+      if (error instanceof ModelUnavailable) throw new ServerDownError(error.message);
+      throw error;
+    }
+  }
   const form = new FormData();
   form.append("file", file, name);
   let response: Response;
@@ -72,6 +92,12 @@ export async function predict(file: Blob, name: string): Promise<Prediction> {
   return unwrap(response);
 }
 
+/** Called as soon as an image is chosen, so the model is ready when Analyze is pressed. */
+export function warmUp(): void {
+  if (!USE_API) import("./inference/browser").then((module) => module.warmUp());
+}
+
 export async function fetchModelCard(): Promise<ModelCard> {
-  return unwrap(await fetch(`${BASE}/api/model`));
+  const url = USE_API ? `${BASE}/api/model` : `${import.meta.env.BASE_URL}model/metrics.json`;
+  return unwrap(await fetch(url));
 }

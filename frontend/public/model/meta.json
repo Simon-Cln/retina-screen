@@ -1,0 +1,153 @@
+{
+  "arch": "convnext_tiny.in12k_ft_in1k_384",
+  "image_size": 320,
+  "cache_size": 512,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "outputs": [
+    {
+      "code": "Disease_Risk",
+      "name": "Any abnormality"
+    },
+    {
+      "code": "DR",
+      "name": "Diabetic retinopathy"
+    },
+    {
+      "code": "MH",
+      "name": "Media haze"
+    },
+    {
+      "code": "ODC",
+      "name": "Optic disc cupping"
+    },
+    {
+      "code": "TSLN",
+      "name": "Tessellation"
+    },
+    {
+      "code": "DN",
+      "name": "Drusen"
+    },
+    {
+      "code": "MYA",
+      "name": "Myopia"
+    },
+    {
+      "code": "ARMD",
+      "name": "Age-related macular degeneration"
+    },
+    {
+      "code": "BRVO",
+      "name": "Branch retinal vein occlusion"
+    },
+    {
+      "code": "ODP",
+      "name": "Optic disc pallor"
+    },
+    {
+      "code": "ODE",
+      "name": "Optic disc edema"
+    },
+    {
+      "code": "LS",
+      "name": "Laser scars"
+    },
+    {
+      "code": "RS",
+      "name": "Retinitis"
+    },
+    {
+      "code": "CSR",
+      "name": "Central serous retinopathy"
+    },
+    {
+      "code": "CRS",
+      "name": "Chorioretinitis"
+    },
+    {
+      "code": "CRVO",
+      "name": "Central retinal vein occlusion"
+    },
+    {
+      "code": "RPEC",
+      "name": "Retinal pigment epithelium changes"
+    },
+    {
+      "code": "AION",
+      "name": "Anterior ischemic optic neuropathy"
+    },
+    {
+      "code": "AH",
+      "name": "Asteroid hyalosis"
+    },
+    {
+      "code": "MS",
+      "name": "Macular scar"
+    },
+    {
+      "code": "EDN",
+      "name": "Exudation"
+    },
+    {
+      "code": "RT",
+      "name": "Retinal traction"
+    },
+    {
+      "code": "ERM",
+      "name": "Epiretinal membrane"
+    },
+    {
+      "code": "PT",
+      "name": "Parafoveal telangiectasia"
+    },
+    {
+      "code": "MHL",
+      "name": "Macular hole"
+    },
+    {
+      "code": "OTHER",
+      "name": "Other rare finding"
+    }
+  ],
+  "thresholds": [
+    0.3803321123123169,
+    0.7255629301071167,
+    0.19283895194530487,
+    0.17787104845046997,
+    0.6730177402496338,
+    0.6837615370750427,
+    0.2482113391160965,
+    0.21171844005584717,
+    0.6372436881065369,
+    0.08197975158691406,
+    0.24136868119239807,
+    0.20349358022212982,
+    0.7623864412307739,
+    0.23147745430469513,
+    0.08734453469514847,
+    0.2423168420791626,
+    0.1905028522014618,
+    0.17452538013458252,
+    0.08373546600341797,
+    0.01,
+    0.06261677294969559,
+    0.3842700123786926,
+    0.2453623265028,
+    0.5,
+    0.6820987462997437,
+    0.01
+  ],
+  "calibration": {
+    "scale": 0.6472865461698818,
+    "bias": 0.7033608421308235
+  }
+}
