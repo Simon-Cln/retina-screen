@@ -21,24 +21,25 @@ const STEPS = [
   },
 ];
 
-// A fundus seen through the pupil: the optic disc and the two vessel arcades.
+// Monogram: an R whose bowl is a fundus, with its optic disc.
 function Logo() {
   return (
-    <span className="flex items-center gap-2.5 whitespace-nowrap text-[16px] font-medium tracking-[-0.02em]">
+    <span className="flex items-center gap-2 whitespace-nowrap text-[16px] font-medium tracking-[-0.02em]">
       <svg
         width="22"
         height="22"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
         strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden
       >
-        <circle cx="12" cy="12" r="10.25" />
-        <path d="M15.4 11C12.6 7.3 8.8 6.3 5.4 7.5" />
-        <path d="M15.4 13c-2.8 3.7-6.6 4.7-10 3.5" />
-        <circle cx="16.6" cy="12" r="2.1" fill="currentColor" stroke="none" />
+        <path d="M6.5 2.75v18.5" />
+        <circle cx="12.6" cy="8.9" r="6.1" />
+        <circle cx="14.3" cy="8.9" r="1.9" fill="currentColor" stroke="none" />
+        <path d="M12.6 15l5.4 6.25" />
       </svg>
       Retina Screen
     </span>

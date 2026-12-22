@@ -9,6 +9,7 @@ import os
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
 from . import config
@@ -64,6 +65,10 @@ def create_app(predictor: Predictor | None = None, metrics: dict | None = None) 
         except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
             raise HTTPException(400, "File is not a readable image")
         return get_predictor().predict(image)
+
+    # Last, so that it only catches what the API routes above did not.
+    if config.STATIC_DIR and config.STATIC_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=config.STATIC_DIR, html=True), name="site")
 
     return app
 

@@ -111,6 +111,18 @@ npm run dev        # http://localhost:5173, proxies /api to the backend
 Set `VITE_API_URL` at build time when the API lives on another origin. When the API
 cannot be reached, the UI falls back to placeholder results and says so in a banner.
 
+### 4. Docker
+
+One image runs the whole app: the API also serves the built frontend. The trained
+model is downloaded from the repository's `model-v1` release during the build.
+
+```bash
+docker build -t retina-screen .
+docker run -p 7860:7860 retina-screen      # http://localhost:7860
+```
+
+The image runs on CPU and needs about 1 GB of memory.
+
 ## Reference
 
 Pachade, S. et al. *Retinal Fundus Multi-Disease Image Dataset (RFMiD): A Dataset for
