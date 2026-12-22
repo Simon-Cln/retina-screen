@@ -1,0 +1,48 @@
+# Republishes the static site to GitHub Pages (the gh-pages branch).
+name: Deploy site
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "frontend/**"
+      - "scripts/deploy-pages.sh"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  # The release holding model.onnx; frontend/public/model/meta.json must match it.
+  MODEL_RELEASE: model-v1
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Download the model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$MODEL_RELEASE" --pattern model.onnx --dir frontend/public/model
+
+      - name: Build and publish
+        env:
+          PAGES_REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: scripts/deploy-pages.sh
