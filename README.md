@@ -141,11 +141,17 @@ The image runs on CPU and needs about 1 GB of memory.
 
 ### 5. Deployment
 
-The public site is static and hosted on GitHub Pages:
+The public site is static and hosted on GitHub Pages. `.github/workflows/deploy.yml`
+republishes it whenever the frontend changes on `master`: it downloads `model.onnx`
+from the `model-v1` release, builds the site and pushes it to the `gh-pages` branch.
+The same can be done by hand:
 
 ```bash
 scripts/deploy-pages.sh      # builds the site and publishes it to the gh-pages branch
 ```
+
+After retraining, publish the new `model.onnx` in a release, update `MODEL_RELEASE`
+in the workflow, and commit the regenerated `meta.json` and `metrics.json`.
 
 ## Reference
 
