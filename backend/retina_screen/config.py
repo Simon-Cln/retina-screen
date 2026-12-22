@@ -4,12 +4,14 @@ import os
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = BACKEND_DIR.parent
 
-# Root of the RFMiD dataset as extracted from the Kaggle archive.
-DATA_ROOT = Path(os.environ.get("RFMID_ROOT", BACKEND_DIR.parent / "data" / "rfmid"))
-MODEL_PATH = Path(os.environ.get("MODEL_PATH", BACKEND_DIR / "models" / "model.keras"))
+# RFMiD as extracted from the Kaggle archive.
+DATA_ROOT = Path(os.environ.get("RFMID_ROOT", REPO_DIR / "data" / "rfmid"))
+# Cropped, downscaled copy written by `python -m retina_screen.preprocess`.
+CACHE_ROOT = Path(os.environ.get("RFMID_CACHE", REPO_DIR / "data" / "rfmid_512"))
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", BACKEND_DIR / "models"))
 
-IMAGE_SIZE = 224
-BATCH_SIZE = 32
-THRESHOLD = 0.5
+CACHE_SIZE = 512
+IMAGE_SIZE = 384
 SEED = 42

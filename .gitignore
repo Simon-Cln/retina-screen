@@ -9,12 +9,11 @@ venv/
 # Data and trained models
 /data/
 backend/models/
-*.h5
-*.keras
+*.pt
 
 # Node
 node_modules/
-frontend/build/
+frontend/dist/
 npm-debug.log*
 
 # Local

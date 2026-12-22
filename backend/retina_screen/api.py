@@ -1,82 +1,71 @@
-"""Flask API serving the screening model.
+"""HTTP API.
 
-    python -m retina_screen.api                      # development
-    gunicorn "retina_screen.api:create_app()"        # production
+    uvicorn retina_screen.api:app --port 8000
 """
 
-import logging
+import io
+import json
 import os
 
-import tensorflow as tf
-from flask import Flask, jsonify, request
-from flask_cors import CORS
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image, UnidentifiedImageError
 
 from . import config
-from .data import decode_image
+from .inference import Predictor
+from .model import CHECKPOINT_NAME, METRICS_NAME
 
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg"}
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-
-log = logging.getLogger(__name__)
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
-def create_app(model=None) -> Flask:
-    """Build the app. `model` can be injected for tests; otherwise it is loaded
-    from MODEL_PATH on the first prediction."""
-    app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
-    CORS(app, origins=os.environ.get("CORS_ORIGINS", "*").split(","))
-    state = {"model": model}
+def create_app(predictor: Predictor | None = None, metrics: dict | None = None) -> FastAPI:
+    """`predictor` and `metrics` can be injected for tests; otherwise they are
+    loaded from MODEL_DIR on first use."""
+    app = FastAPI(title="Retina Screen")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+    state = {"predictor": predictor, "metrics": metrics}
 
-    def get_model():
-        if state["model"] is None:
-            import keras
+    def get_predictor() -> Predictor:
+        if state["predictor"] is None:
+            checkpoint = config.MODEL_DIR / CHECKPOINT_NAME
+            if not checkpoint.exists():
+                raise HTTPException(503, "No trained model found, run the training first")
+            state["predictor"] = Predictor(checkpoint)
+        return state["predictor"]
 
-            state["model"] = keras.saving.load_model(config.MODEL_PATH)
-            log.info("Model loaded from %s", config.MODEL_PATH)
-        return state["model"]
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok"}
 
-    @app.get("/health")
-    def health():
-        return jsonify({"status": "ok", "model_available": state["model"] is not None
-                        or config.MODEL_PATH.exists()})
+    @app.get("/api/model")
+    def model_card() -> dict:
+        """Architecture and held-out metrics, for the model section of the UI."""
+        if state["metrics"] is None:
+            path = config.MODEL_DIR / METRICS_NAME
+            if not path.exists():
+                raise HTTPException(503, "No trained model found, run the training first")
+            state["metrics"] = json.loads(path.read_text())
+        return state["metrics"]
 
-    @app.post("/predict")
-    def predict():
-        file = request.files.get("file")
-        if file is None or not file.filename:
-            return jsonify({"error": "No file provided"}), 400
-        extension = file.filename.rsplit(".", 1)[-1].lower()
-        if "." not in file.filename or extension not in ALLOWED_EXTENSIONS:
-            return jsonify({"error": "Invalid file type, expected PNG or JPEG"}), 400
-
+    # Sync on purpose: FastAPI runs it in a worker thread, off the event loop.
+    @app.post("/api/predict")
+    def predict(file: UploadFile = File(...)) -> dict:
+        payload = file.file.read(MAX_UPLOAD_BYTES + 1)
+        if len(payload) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Image larger than 25 MB")
         try:
-            model = get_model()
-        except (OSError, ValueError):
-            log.exception("Could not load model")
-            return jsonify({"error": "Model not available, train it first"}), 503
-
-        size = model.input_shape[1]
-        try:
-            image = decode_image(file.read(), size)
-        except tf.errors.InvalidArgumentError:
-            return jsonify({"error": "File is not a readable image"}), 400
-
-        risk = float(model(image[tf.newaxis], training=False)[0][0])
-        anomaly = risk > config.THRESHOLD
-        return jsonify(
-            {
-                "prediction": "ANOMALY" if anomaly else "NORMAL",
-                # Confidence in the returned label, kept for the frontend.
-                "probability": risk if anomaly else 1 - risk,
-                # Raw model output: P(Disease_Risk = 1).
-                "risk": risk,
-            }
-        )
+            image = Image.open(io.BytesIO(payload))
+            image.load()
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            raise HTTPException(400, "File is not a readable image")
+        return get_predictor().predict(image)
 
     return app
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
-    create_app().run(host="127.0.0.1", port=5000, debug=True)
+app = create_app()

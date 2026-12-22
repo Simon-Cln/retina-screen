@@ -1,20 +1,24 @@
 [project]
 name = "retina-screen"
-version = "0.2.0"
-description = "Binary retinal disease screening on RFMiD fundus images"
+version = "0.3.0"
+description = "Multi-label retinal disease screening on RFMiD fundus images"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-    "tensorflow>=2.16",
-    "flask>=3.0",
-    "flask-cors>=4.0",
-    "gunicorn>=21",
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "timm>=1.0",
+    "pillow>=10",
     "numpy",
     "pandas>=2.0",
     "scikit-learn>=1.3",
+    "scipy",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "httpx>=0.27"]
 
 [build-system]
 requires = ["setuptools>=68"]
